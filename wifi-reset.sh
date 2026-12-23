@@ -29,11 +29,11 @@ if [ -f /etc/NetworkManager/conf.d/no-roaming.conf ]; then
     sudo rm /etc/NetworkManager/conf.d/no-roaming.conf
 fi
 
-# Réactive le roaming en retirant le BSSID fixé
-CONNECTION_NAME=$(nmcli -t -f NAME connection show --active | grep -v "lo\|docker\|br-")
+# Réactive le roaming en retirant la bande et le BSSID fixés
+CONNECTION_NAME=$(nmcli -t -f NAME,TYPE connection show --active | sed -n 's/:802-11-wireless$//p' | head -n 1 | sed 's/\\\([:\\]\)/\1/g')
 if [ -n "$CONNECTION_NAME" ]; then
     echo "Réactivation du roaming pour: $CONNECTION_NAME"
-    nmcli connection modify "$CONNECTION_NAME" 802-11-wireless.bssid ""
+    nmcli connection modify "$CONNECTION_NAME" 802-11-wireless.band "" 802-11-wireless.bssid ""
 fi
 
 # Recharge les modules WiFi avec les paramètres par défaut

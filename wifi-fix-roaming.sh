@@ -7,13 +7,9 @@ echo ""
 echo "Analyse des réseaux disponibles..."
 echo ""
 
-# Affiche les réseaux Livebox disponibles
-nmcli -f SSID,BSSID,FREQ,SIGNAL,RATE,BARS dev wifi list | grep -E "SSID|Livebox-C3B1"
+# Affiche les réseaux disponibles
+nmcli -f SSID,BSSID,FREQ,SIGNAL,RATE,BARS dev wifi list
 
-echo ""
-echo "Recommandation basée sur l'analyse actuelle:"
-echo "  2.4 GHz () - Signal: 59% - Débit: 130 Mbit/s  ← RECOMMANDÉ"
-echo "  5 GHz   () - Signal: 49% - Débit: 405 Mbit/s"
 echo ""
 echo "Pour les jeux en ligne, un signal stable (2.4 GHz) est préférable"
 echo "à un débit élevé mais instable (5 GHz)"
@@ -21,18 +17,18 @@ echo ""
 
 # Demande à l'utilisateur
 echo "Quelle bande voulez-vous utiliser ?"
-echo "1) 2.4 GHz () - Recommandé pour la stabilité"
-echo "2) 5 GHz () - Plus rapide mais signal plus faible"
+echo "1) 2.4 GHz - Recommandé pour la stabilité"
+echo "2) 5 GHz - Plus rapide mais signal plus faible"
 echo ""
 read -p "Votre choix (1 ou 2): " choice
 
 case $choice in
     1)
-        BSSID=""
+        NM_BAND="bg"
         BAND="2.4 GHz"
         ;;
     2)
-        BSSID=""
+        NM_BAND="a"
         BAND="5 GHz"
         ;;
     *)
@@ -42,11 +38,11 @@ case $choice in
 esac
 
 echo ""
-echo "Configuration pour forcer la connexion sur $BAND ($BSSID)..."
+echo "Configuration pour forcer la connexion sur $BAND..."
 echo ""
 
 # Récupère le nom de la connexion actuelle
-CONNECTION_NAME=$(nmcli -t -f NAME connection show --active | grep -v "lo\|docker\|br-")
+CONNECTION_NAME=$(nmcli -t -f NAME,TYPE connection show --active | sed -n 's/:802-11-wireless$//p' | head -n 1 | sed 's/\\\([:\\]\)/\1/g')
 
 if [ -z "$CONNECTION_NAME" ]; then
     echo "Erreur: Impossible de trouver la connexion active"
@@ -55,9 +51,9 @@ fi
 
 echo "Connexion trouvée: $CONNECTION_NAME"
 
-# Configure la connexion pour utiliser uniquement ce BSSID
-echo "Fixation du BSSID à $BSSID..."
-nmcli connection modify "$CONNECTION_NAME" 802-11-wireless.bssid "$BSSID"
+# Configure la connexion pour utiliser uniquement cette bande
+echo "Fixation de la bande à $BAND..."
+nmcli connection modify "$CONNECTION_NAME" 802-11-wireless.band "$NM_BAND" || exit 1
 
 # Désactive le roaming dans NetworkManager
 echo "Désactivation du roaming automatique..."
@@ -85,14 +81,16 @@ EOF
 echo "Reconnexion au réseau..."
 nmcli connection down "$CONNECTION_NAME"
 sleep 2
-nmcli connection up "$CONNECTION_NAME"
+if ! nmcli connection up "$CONNECTION_NAME"; then
+    echo "Erreur: reconnexion impossible sur $BAND. Lancez ./wifi-reset.sh pour revenir en arrière."
+    exit 1
+fi
 
 echo ""
 echo "✓ Configuration terminée!"
 echo ""
 echo "Votre connexion est maintenant fixée sur:"
 echo "  Bande: $BAND"
-echo "  BSSID: $BSSID"
 echo ""
 echo "Le système ne basculera PLUS automatiquement entre les bandes."
 echo ""
